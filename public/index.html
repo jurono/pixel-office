@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
-  <title>Pixel Office — live Claude Code agents</title>
+  <title>Pixel Office — live Ruflo & Codex agents</title>
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
   <header id="bar">
-    <div class="brand">🏢 <b>Pixel&nbsp;Office</b> <span class="sub">live Claude&nbsp;Code agents</span></div>
+    <div class="brand">🏢 <b>Pixel&nbsp;Office</b> <span class="sub">Ruflo &amp; Codex</span></div>
     <div id="stat" class="stat">connecting…</div>
     <div id="legend" class="legend"></div>
     <div class="right">
@@ -18,12 +18,22 @@
     </div>
   </header>
 
-  <canvas id="stage"></canvas>
+  <canvas id="stage" aria-label="Live agent office"></canvas>
+  <aside id="swarm-panel" aria-label="Swarm monitor">
+    <div class="panel-heading"><div><div class="eyebrow">LIVE OPERATIONS</div><h1>Swarm roster</h1></div><span id="source-state" class="source-state">Connecting</span></div>
+    <div id="swarm-summary" class="swarm-summary"></div>
+    <div id="swarm-list" class="source-details"></div>
+    <div class="panel-controls"><input id="agent-search" type="search" placeholder="Find agent or task" aria-label="Find agent or task"><label><input id="show-terminated" type="checkbox" checked> Finished</label></div>
+    <div id="roster" class="roster"></div>
+    <section id="agent-details" class="details" aria-label="Selected agent details"></section>
+    <details class="task-section"><summary>All Ruflo tasks <span id="task-count"></span></summary><div id="task-list"></div></details>
+    <div id="source-details" class="source-details"></div>
+  </aside>
 
   <div id="empty" class="empty hidden">
     <div class="emoji">💤</div>
-    <div>No Claude Code sessions active in the last 45 minutes.</div>
-    <div class="muted">Open a Claude Code terminal and watch an agent walk in ✨</div>
+    <div>No recent workers or Ruflo registry entries.</div>
+    <div class="muted">Set PIXEL_RUFLO_ROOTS or open a local Codex session.</div>
   </div>
 
   <script type="module" src="/js/main.js"></script>

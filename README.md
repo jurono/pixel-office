@@ -97,3 +97,51 @@ commands, token counts) — keep that in mind before exposing the port publicly.
 
 ## License
 MIT
+
+## Ruflo live swarm monitor (standalone browser)
+
+This fork adds a read-only native reader for Ruflo's project-local
+`.claude-flow` agent, task, swarm and hive-mind registries (schema verified
+against Ruflo 3.88.1). Existing Claude and Codex session visualization remains.
+
+Run `npm start` and open http://localhost:4317. Pixel Office checks session
+working directories, their ancestors, linked Git worktrees and registries
+under `~/.local/state/*/.claude-flow` (or `$XDG_STATE_HOME/*/.claude-flow`).
+It checks direct state subdirectories only, skips directory symlinks and
+tracks up to 64 roots. New stores appear without restarting the server.
+The sidebar lists all swarms together and labels agents and tasks by project and swarm.
+
+For additional locations, set `PIXEL_RUFLO_ROOTS` to project directories
+containing `.claude-flow`, separated by colons on Unix or semicolons on Windows.
+Set `PIXEL_CODEX` to a custom Codex sessions directory if needed. The sidebar
+updates automatically, normally within two seconds of a local file update.
+
+- Every registered Ruflo agent is listed, including idle, queued and terminated
+  agents. The roster is searchable and can hide terminated agents.
+- All registry tasks, including unassigned work, and swarm topology/status
+  are visible. Task descriptions are opt-in via `PIXEL_RUFLO_SHOW_TASKS=1`.
+- Select an agent or character to inspect assignment, linkage, timestamped
+  observed tool calls/returns and execution evidence. A busy registry entry
+  is not proof of actual execution.
+- Codex subagent lifecycle events are displayed even if no child transcript
+  is available. To correlate a Ruflo agent with its real Codex worker, include
+  `[RUFLO_AGENT_ID=exact-agent-id]` in the worker's initial task prompt, or
+  set `PIXEL_RUFLO_LINKS` to a JSON file with this structure:
+
+```json
+{"links":[{"projectRoot":"/absolute/path/to/jurono","agentId":"exact-agent-id","sessionId":"exact-codex-session-id"}]}
+```
+
+The registry alone does not provide a complete per-agent tool trace.
+Workers without readable, explicitly correlated transcripts are marked as
+registry-only. Unlinked sessions remain visible separately. No inferred or
+fabricated execution is shown. Remote workers need their registry/transcripts
+available locally. The integration does not start or control Ruflo, call
+external services, or publish logs. Tool arguments, raw outputs and registry
+configuration are not exported by the new adapter. Keep the loopback server
+local; optional task descriptions may contain sensitive information.
+
+The standalone web server is the supported target of this integration; the
+VS Code extension host has not been upgraded to read Ruflo registries yet.
+
+Run synthetic fixture and HTTP integration tests with `npm test`.

@@ -74,7 +74,7 @@ export class Scene {
     c.addEventListener('wheel', (e) => {
       e.preventDefault(); this.autofit = false;
       const old = this.scale;
-      this.scale = Math.max(1, Math.min(6, this.scale + (e.deltaY < 0 ? 1 : -1)));
+      this.scale = Math.max(0.35, Math.min(6, this.scale + (e.deltaY < 0 ? 1 : -1)));
       if (this.scale !== old) {
         const wx = this.camX + (e.offsetX - this.W / 2) / old, wy = this.camY + (e.offsetY - this.H / 2) / old;
         this.camX = wx - (e.offsetX - this.W / 2) / this.scale;
@@ -93,8 +93,8 @@ export class Scene {
 
   fit(b) {
     if (!this.autofit || !b) return;
-    const sx = Math.floor((this.W - 70) / b.w), sy = Math.floor((this.H - 110) / b.h);
-    this.scale = Math.max(1, Math.min(6, Math.min(sx, sy) || 1));
+    const sx=(this.W-45)/b.w, sy=(this.H-65)/b.h;
+    this.scale=Math.max(0.35,Math.min(6,sx,sy));
     this.camX = b.x + b.w / 2; this.camY = b.y + b.h / 2;
   }
 
@@ -201,14 +201,14 @@ export class Scene {
       const headY = sy - (occ.isSub ? 26 : 34) * (this.scale / 3 + 0.4);
       this._bubble(ctx, sx, headY, occ);
       ctx.font = '600 10px ui-monospace, Menlo, Consolas, monospace';
-      const isCodex = occ.source === 'codex';
+      const isCodex = occ.source === 'codex';const isRuflo=occ.source==='ruflo';
       ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillText(occ.name, sx + 1, sy + 11);
-      ctx.fillStyle = occ.isSub ? '#9fb3c8' : (isCodex ? '#9fe6c4' : '#eaf1f8');
+      ctx.fillStyle = occ.isSub ? '#9fb3c8' : (isRuflo?'#e1c4ff':isCodex ? '#9fe6c4' : '#eaf1f8');
       ctx.fillText(occ.name, sx, sy + 10);
       // team chip — blue = Claude, green = Codex
       if (!occ.isSub) {
         const nw = ctx.measureText(occ.name).width;
-        ctx.fillStyle = isCodex ? '#10a37f' : '#4a90e0';
+        ctx.fillStyle = isRuflo?'#a78bfa':isCodex ? '#10a37f' : '#4a90e0';
         ctx.fillRect(sx - nw / 2 - 9, sy + 4, 5, 8);
       }
       // per-agent context-fill bar + cost (Claude) or tokens (Codex)

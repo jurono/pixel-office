@@ -6,6 +6,7 @@ import { Character } from './agent.js';
 import { TUNE, BEHAVIOR, ACT, fmtTokens, fmtCost } from './config.js';
 import { connect } from './net.js';
 import { Assets } from './assets.js';
+import { createSwarmPanel } from './swarm-panel.js';
 
 Assets.load(); // optional image sprites; falls back to procedural art if absent
 
@@ -20,13 +21,16 @@ const scene = new Scene(document.getElementById('stage'));
 const world = new World();
 const chars = new Map();
 let lastSnapshot = { now: Date.now(), sessions: [] };
+const panel=createSwarmPanel(id=>{const c=chars.get(id);if(c){scene.autofit=false;scene.camX=c.x;scene.camY=c.y;}});
+let pointerStart; scene.canvas.addEventListener('mousedown',e=>pointerStart=[e.clientX,e.clientY]);
+scene.canvas.addEventListener('click',e=>{if(pointerStart&&Math.hypot(e.clientX-pointerStart[0],e.clientY-pointerStart[1])>5)return;const rect=scene.canvas.getBoundingClientRect();const hit=[...chars.values()].filter(c=>c.present).map(c=>{const [x,y]=scene.w2s(c.x,c.y);return {c,d:Math.hypot(e.clientX-rect.left-x,e.clientY-rect.top-y+10)}}).sort((a,b)=>a.d-b.d)[0];if(hit&&hit.d<45)panel.select(hit.c.id);});
 
 const shortName = (project, id) => `${project || 'session'} #${(id || '').slice(0, 4)}`;
 
 function reconcile(snap) {
   lastSnapshot = snap;
   const now = Date.now();
-  const present = snap.sessions.filter(s => now - s.lastActivity < TUNE.presentMs);
+  const present = snap.sessions.filter(s => s.pinned || now - s.lastActivity < TUNE.presentMs);
   world.sync(present.map(s => ({ id: s.id, projectKey: s.projectKey, project: s.project })));
 
   const seen = new Set();
@@ -35,7 +39,7 @@ function reconcile(snap) {
     let c = chars.get(s.id);
     if (!c) { c = new Character(s.id, { spawnX: world.door.x, spawnY: world.door.y, name: shortName(s.project, s.id), source: s.source }); chars.set(s.id, c); }
     if (c.mode === 'leaving') c.mode = 'enter';
-    c.name = shortName(s.project, s.id);
+    c.name = s.name || shortName(s.project, s.id);
     c.subCount = (s.subAgents || []).length;
     c.setState(s);
 
@@ -54,6 +58,7 @@ function reconcile(snap) {
     else if (c.mode !== 'leaving') c.leaveTo(world.door.x, world.door.y);
   }
   world.gcClaims(seen);
+  panel.update(snap);
   updateHud();
 }
 
@@ -75,18 +80,18 @@ function updateHud() {
   for (const c of chars.values()) {
     if (c.isSub) { subs++; continue; }
     if (c.present) present++;
-    if (c.active) working++;
+    if (c.busy) working++;
     if (c.behavior === 'break') onbreak++;
     if (c.source === 'codex' && c.present) cdx++;
   }
   document.getElementById('stat').textContent =
-    `${working} working · ${present} in office${cdx ? ` (${cdx} codex)` : ''}${onbreak ? ` · ${onbreak} on break` : ''}${subs ? ` · ${subs} sub-agents` : ''}`;
+    `${working} working · ${present} in office${cdx ? ` (${cdx} codex)` : ''}${lastSnapshot.ruflo?.agents ? ` · ${lastSnapshot.ruflo.agents} Ruflo` : ''}${onbreak ? ` · ${onbreak} on break` : ''}${subs ? ` · ${subs} sub-agents` : ''}`;
   document.getElementById('empty').classList.toggle('hidden', present > 0);
 
-  let cost = 0, tok = 0;
-  for (const s of lastSnapshot.sessions) if (s.usage) { tok += s.usage.total || 0; if (s.usage.cost != null) cost += s.usage.cost; }
+  let cost = 0, tok = 0, costKnown = false;
+  for (const s of lastSnapshot.sessions) if (s.usage) { tok += s.usage.total || 0; if (s.usage.cost != null) { cost += s.usage.cost; costKnown=true; } }
   const usageEl = document.getElementById('usage');
-  if (usageEl) usageEl.textContent = `Σ ${fmtTokens(tok)} tok · ~${fmtCost(cost)}`;
+  if (usageEl) usageEl.textContent = `Σ ${fmtTokens(tok)} tok${costKnown ? ' · ~'+fmtCost(cost) : ''}`;
 }
 
 connect(reconcile, (ok) => { document.getElementById('conn').className = 'dot ' + (ok ? 'on' : 'off'); });

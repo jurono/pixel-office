@@ -14,12 +14,16 @@ const path = require('path');
 const os = require('os');
 const { exec } = require('child_process');
 const parser = require('./parser.js');   // Claude Code transcripts
-const codex = require('./codex.js');     // OpenAI Codex CLI rollouts
+const codex = require('./codex.js');
+const { RufloSource } = require('./ruflo.js');     // OpenAI Codex CLI rollouts
 
 const PORT = parseInt(process.env.PIXEL_PORT || '4317', 10);
 const PUBLIC = path.join(__dirname, '..', 'public');
 const SEND_WINDOW_MS = (parseInt(process.env.PIXEL_WINDOW_HOURS || '12', 10)) * 3600 * 1000;
 const HOME = os.homedir();
+const ruflo = new RufloSource({
+  stateHome: path.isAbsolute(process.env.XDG_STATE_HOME || '') ? process.env.XDG_STATE_HOME : path.join(HOME, '.local', 'state'),
+  roots: (process.env.PIXEL_RUFLO_ROOTS || '').split(path.delimiter).filter(Boolean), linksFile: process.env.PIXEL_RUFLO_LINKS, showDescriptions: process.env.PIXEL_RUFLO_SHOW_TASKS === '1' });
 
 // ---- sources -----------------------------------------------------------
 function isClaudeFile(rel) {
@@ -33,7 +37,7 @@ function isCodexFile(rel) {
 const SOURCES = [
   { name: 'claude', dir: process.env.PIXEL_PROJECTS || path.join(HOME, '.claude', 'projects'), isFile: isClaudeFile,
     scan: (full, rel) => parser.update(full, rel.split(/[\\/]+/).filter(Boolean)[0]) },
-  { name: 'codex', dir: process.env.PIXEL_CODEX || path.join(HOME, '.codex', 'sessions'), isFile: isCodexFile,
+  { name: 'codex', dir: process.env.PIXEL_CODEX || path.join(process.env.CODEX_HOME || path.join(HOME, '.codex'), 'sessions'), isFile: isCodexFile,
     scan: (full) => codex.update(full) },
 ];
 
@@ -60,7 +64,8 @@ function snapshot() {
   const list = [];
   for (const s of sessions.values()) if (now - s.lastActivity <= SEND_WINDOW_MS) list.push(s);
   list.sort((a, b) => b.lastActivity - a.lastActivity);
-  return { now, sessions: list };
+  const live = ruflo.scan(codex.expandChildren(list), now);
+  return { now, sessions: [...live.agents, ...live.unlinkedSessions], ruflo: { agents: live.agents.length, tasks: live.tasks, swarms: live.swarms, sources: live.sources } };
 }
 
 // ---- SSE broadcast -----------------------------------------------------
@@ -97,7 +102,7 @@ function startWatch() {
       console.warn(`[pixel-office] watch failed for ${src.name} (${e.message}); periodic scan only`);
     }
   }
-  setInterval(() => { fullScan(); scheduleBroadcast(); }, 4000);
+  setInterval(() => { fullScan(); scheduleBroadcast(); }, 1500);
 }
 
 // ---- static serving ----------------------------------------------------
@@ -107,10 +112,10 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
 };
 function serveStatic(req, res) {
-  let urlPath = decodeURIComponent(req.url.split('?')[0]);
+  let urlPath; try { urlPath = decodeURIComponent(req.url.split('?')[0]); } catch { res.writeHead(400); return res.end('bad request'); }
   if (urlPath === '/') urlPath = '/index.html';
   const filePath = path.normalize(path.join(PUBLIC, urlPath));
-  if (!filePath.startsWith(PUBLIC)) { res.writeHead(403); return res.end('forbidden'); }
+  if (!filePath.startsWith(PUBLIC + path.sep)) { res.writeHead(403); return res.end('forbidden'); }
   fs.readFile(filePath, (err, data) => {
     if (err) { res.writeHead(404); return res.end('not found'); }
     res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream' });
@@ -120,6 +125,11 @@ function serveStatic(req, res) {
 
 const server = http.createServer((req, res) => {
   const url = req.url.split('?')[0];
+  const host=String(req.headers.host||'');
+  if(!/^(?:localhost|127\.0\.0\.1)(?::\d+)?$/i.test(host) || (req.headers.origin && req.headers.origin!==`http://${host}`)) {res.writeHead(403);return res.end('local origin only');}
+  res.setHeader('X-Content-Type-Options','nosniff');
+  res.setHeader('Cache-Control','no-store');
+  if(req.method!=='GET'&&req.method!=='HEAD'){res.writeHead(405);return res.end('read only');}
   if (url === '/events') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'Connection': 'keep-alive', 'X-Accel-Buffering': 'no' });
     res.write('retry: 2000\n\n');
@@ -135,11 +145,11 @@ const server = http.createServer((req, res) => {
   serveStatic(req, res);
 });
 
-server.listen(PORT, () => {
+server.listen(PORT, '127.0.0.1', () => {
   fullScan();
   startWatch();
   const addr = `http://localhost:${PORT}`;
   console.log(`\n  🏢  Pixel Office running at  ${addr}`);
-  console.log(`      sessions found: ${sessions.size}  (claude + codex)\n`);
+  console.log(`      sessions found: ${sessions.size} (claude + codex); Ruflo registry read-only\n`);
   if (process.platform === 'win32' && !process.env.PIXEL_NO_OPEN) exec(`start "" "${addr}"`);
 });

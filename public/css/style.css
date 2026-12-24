@@ -42,3 +42,45 @@ body {
 .empty .emoji { font-size: 42px; }
 .empty .muted { color: #5e6a7c; font-size: 12px; }
 .hidden { display: none; }
+/* Native Ruflo monitor — the office remains the visual overview. */
+body:has(#swarm-panel) #stage { right: 350px; width: calc(100% - 350px); }
+body:has(#swarm-panel) .empty { right: 350px; }
+#swarm-panel { position:fixed; z-index:11; top:46px; right:0; bottom:0; width:350px; display:flex; flex-direction:column; gap:12px; padding:16px; overflow:auto; background:#1b222a; border-left:1px solid #35414e; user-select:text; }
+.panel-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.eyebrow { color:#8da5b3; font-size:10px; letter-spacing:1.5px; }
+.panel-heading h1 { font-size:20px; letter-spacing:-.7px; margin:4px 0 0; }
+.source-state { font-size:10px; color:#91e9c2; background:#204438; padding:6px 8px; border-radius:4px; white-space:nowrap; }
+.source-state.warn { color:#f9d080; background:#463c2b; }
+.swarm-summary { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+.metric { background:#252e38; border:1px solid #384450; border-radius:6px; padding:9px; }
+.metric b { font-size:20px; color:#edf9ff; display:block; font-variant-numeric:tabular-nums; }
+.metric span, .source-details { font-size:10px; color:#a0aebb; }
+.panel-controls { display:flex; gap:8px; align-items:center; font-size:10px; color:#9eafbf; }
+.panel-controls input[type=search] { min-width:0; flex:1; border:1px solid #42505d; border-radius:5px; background:#151b21; color:#e4edf5; padding:8px; font:inherit; }
+.panel-controls label { white-space:nowrap; }
+.roster { display:grid; gap:6px; max-height:34vh; overflow:auto; flex:none; }
+.agent-row { text-align:left; font:inherit; color:inherit; background:#252d37; border:1px solid #374450; border-radius:6px; padding:9px; cursor:pointer; display:grid; gap:5px; width:100%; }
+.agent-row[aria-pressed=true] { border-color:#6edcb5; background:#263b39; }
+.agent-row:focus-visible, .panel-controls input:focus-visible { outline:2px solid #86e7c7; outline-offset:2px; }
+.row-top { display:flex; align-items:center; justify-content:space-between; gap:5px; }
+.agent-name { font-size:12px; font-weight:bold; overflow-wrap:anywhere; }
+.state-pill { font-size:10px; color:#a6bac9; border-radius:3px; white-space:normal; text-align:right; }
+.state-pill.live { color:#8ce4b5; }
+.agent-sub { color:#a2b3c4; font-size:10px; line-height:1.45; overflow-wrap:anywhere; }
+.details { border-top:1px solid #394550; padding-top:12px; display:grid; gap:8px; min-height:130px; }
+.details h2 { font-size:14px; margin:0; overflow-wrap:anywhere; }
+.detail-value { font-size:11px; color:#cad7e4; overflow-wrap:anywhere; line-height:1.5; }
+.detail-label { color:#8095a8; font-size:10px; text-transform:uppercase; letter-spacing:.6px; margin-bottom:2px; }
+.timeline, .task-list { display:grid; gap:7px; }
+.task-item, .event-item { background:#242c35; border-radius:4px; padding:7px; font-size:10px; overflow-wrap:anywhere; line-height:1.5; }
+.task-item b { font-size:11px; font-weight:600; }
+.task-item .progress { height:3px; margin-top:5px; background:#3a4652; border-radius:2px; overflow:hidden; }
+.task-item .progress span { display:block; background:#63c7a6; height:100%; }
+.task-section { font-size:12px; border-top:1px solid #394550; padding-top:9px; }
+.task-section summary { cursor:pointer; }
+.task-section #task-list { display:grid; gap:6px; margin-top:10px; }
+.source-details { line-height:1.45; overflow-wrap:anywhere; }
+@media (max-width: 760px) { #bar { gap:8px; } .brand .sub, .hint, #legend, .usage { display:none; } #swarm-panel { top:48%; left:0; width:100%; border-left:none; border-top:1px solid #35414e; } body:has(#swarm-panel) #stage { width:100%; height:calc(48% - 46px); right:0; bottom:52%; } body:has(#swarm-panel) .empty { right:0; bottom:52%; } .roster { max-height:25vh; } }
+
+.swarm-entry { padding:5px 0; border-bottom:1px solid #35414e; }
+.swarm-entry b { color:#e4edf5; }
