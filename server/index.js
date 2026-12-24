@@ -21,7 +21,9 @@ const PORT = parseInt(process.env.PIXEL_PORT || '4317', 10);
 const PUBLIC = path.join(__dirname, '..', 'public');
 const SEND_WINDOW_MS = (parseInt(process.env.PIXEL_WINDOW_HOURS || '12', 10)) * 3600 * 1000;
 const HOME = os.homedir();
-const ruflo = new RufloSource({ roots: (process.env.PIXEL_RUFLO_ROOTS || '').split(path.delimiter).filter(Boolean), linksFile: process.env.PIXEL_RUFLO_LINKS, showDescriptions: process.env.PIXEL_RUFLO_SHOW_TASKS === '1' });
+const ruflo = new RufloSource({
+  stateHome: path.isAbsolute(process.env.XDG_STATE_HOME || '') ? process.env.XDG_STATE_HOME : path.join(HOME, '.local', 'state'),
+  roots: (process.env.PIXEL_RUFLO_ROOTS || '').split(path.delimiter).filter(Boolean), linksFile: process.env.PIXEL_RUFLO_LINKS, showDescriptions: process.env.PIXEL_RUFLO_SHOW_TASKS === '1' });
 
 // ---- sources -----------------------------------------------------------
 function isClaudeFile(rel) {

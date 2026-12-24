@@ -81,3 +81,6 @@ body:has(#swarm-panel) .empty { right: 350px; }
 .task-section #task-list { display:grid; gap:6px; margin-top:10px; }
 .source-details { line-height:1.45; overflow-wrap:anywhere; }
 @media (max-width: 760px) { #bar { gap:8px; } .brand .sub, .hint, #legend, .usage { display:none; } #swarm-panel { top:48%; left:0; width:100%; border-left:none; border-top:1px solid #35414e; } body:has(#swarm-panel) #stage { width:100%; height:calc(48% - 46px); right:0; bottom:52%; } body:has(#swarm-panel) .empty { right:0; bottom:52%; } .roster { max-height:25vh; } }
+
+.swarm-entry { padding:5px 0; border-bottom:1px solid #35414e; }
+.swarm-entry b { color:#e4edf5; }

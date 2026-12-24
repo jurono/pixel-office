@@ -33,7 +33,7 @@ function taskRow(key, raw, showDescriptions) {
     status: taskStatus(raw.status), priority: str(raw.priority, 32), progress: typeof raw.progress === 'number' && Number.isFinite(raw.progress) ? Math.min(100, Math.max(0, raw.progress)) : null,
     assignedTo: array(raw.assignedTo).map(x => str(x)), swarmId: str(raw.swarmId), createdAt: time(raw.createdAt), startedAt: time(raw.startedAt), completedAt: time(raw.completedAt) };
 }
-function rootCandidates(configured, sessions, cwd) {
+function rootCandidates(configured, sessions, cwd, stateHome) {
   const roots = new Set();
   function add(p) { if (!p || typeof p !== 'string' || roots.size >= MAX_ROOTS) return; try { const real = fs.realpathSync(path.resolve(p)); if (fs.statSync(real).isDirectory()) roots.add(real); } catch {} }
   for (const p of configured) add(p);
@@ -56,10 +56,24 @@ function rootCandidates(configured, sessions, cwd) {
       const parent=path.dirname(candidate); if(parent===candidate) break; candidate=parent;
     }
   }
+  // Check immediate state directories only. Ignore unrelated apps and symlinks.
+  if (stateHome) {
+    let children = [];
+    try { children = fs.readdirSync(stateHome, {withFileTypes:true}); } catch {}
+    for (const child of children) {
+      if (roots.size >= MAX_ROOTS) break;
+      if (!child.isDirectory()) continue;
+      const root = path.join(stateHome, child.name);
+      try {
+        if (!fs.lstatSync(path.join(root, '.claude-flow')).isDirectory()) continue;
+        if (Object.values(FILES).some(file => fs.existsSync(path.join(root, file)))) add(root);
+      } catch {} // Registry removed or inaccessible during discovery.
+    }
+  }
   return [...roots];
 }
 class RufloSource {
-  constructor(options={}) { this.configured=options.roots || []; this.showDescriptions=!!options.showDescriptions; this.linksFile=options.linksFile; this.cwd=options.cwd || process.cwd(); this.cache=new Map(); }
+  constructor(options={}) { this.stateHome=options.stateHome; this.configured=options.roots || []; this.showDescriptions=!!options.showDescriptions; this.linksFile=options.linksFile; this.cwd=options.cwd || process.cwd(); this.cache=new Map(); }
   read(root, rel, field) {
     const filename=path.join(root,rel); let mtime=0;
     try {
@@ -80,7 +94,7 @@ class RufloSource {
     try { if(fs.statSync(this.linksFile).size>1024*1024) return []; const value=JSON.parse(fs.readFileSync(this.linksFile,'utf8')); return Array.isArray(value.links)?value.links:[]; } catch {return [];}
   }
   scan(sessions=[],now=Date.now()) {
-    const roots=rootCandidates(this.configured,sessions,this.cwd); const links=this.getLinks();
+    const roots=rootCandidates(this.configured,sessions,this.cwd,this.stateHome); const links=this.getLinks();
     const agents=[], tasks=[], swarms=[], sources=[], consumed=new Set();
     for (const root of roots) {
       const reg=this.read(root,FILES.agents,'agents'), hive=this.read(root,FILES.hive,'agents'), t=this.read(root,FILES.tasks,'tasks'), w=this.read(root,FILES.swarms,'swarms');

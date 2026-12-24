@@ -104,25 +104,16 @@ This fork adds a read-only native reader for Ruflo's project-local
 `.claude-flow` agent, task, swarm and hive-mind registries (schema verified
 against Ruflo 3.88.1). Existing Claude and Codex session visualization remains.
 
-Start from the Pixel Office checkout, pointing it at your **actual Ruflo
-project** (not the Pixel Office folder):
+Run `npm start` and open http://localhost:4317. Pixel Office checks session
+working directories, their ancestors, linked Git worktrees and registries
+under `~/.local/state/*/.claude-flow` (or `$XDG_STATE_HOME/*/.claude-flow`).
+It checks direct state subdirectories only, skips directory symlinks and
+tracks up to 64 roots. New stores appear without restarting the server.
+The sidebar lists all swarms together and labels agents and tasks by project and swarm.
 
-```bash
-PIXEL_RUFLO_ROOTS="/absolute/path/to/jurono" PIXEL_RUFLO_SHOW_TASKS=1 npm start
-```
-
-PowerShell:
-
-```powershell
-$env:PIXEL_RUFLO_ROOTS = 'C:\path\to\jurono'
-$env:PIXEL_RUFLO_SHOW_TASKS = '1'
-npm start
-```
-
-Open http://localhost:4317. Multiple roots are separated by the OS path
-delimiter (colon on Unix, semicolon on Windows). Roots can also be discovered
-from local session working directories and linked Git worktrees. Set
-`PIXEL_CODEX` to a custom Codex sessions directory if needed. The sidebar
+For additional locations, set `PIXEL_RUFLO_ROOTS` to project directories
+containing `.claude-flow`, separated by colons on Unix or semicolons on Windows.
+Set `PIXEL_CODEX` to a custom Codex sessions directory if needed. The sidebar
 updates automatically, normally within two seconds of a local file update.
 
 - Every registered Ruflo agent is listed, including idle, queued and terminated

@@ -13,7 +13,7 @@ test('HTTP server streams fresh registry updates and rejects foreign origins and
   const file=path.join(root,'.claude-flow/agents/store.json');fs.mkdirSync(path.dirname(file),{recursive:true});
   const put=agents=>fs.writeFileSync(file,JSON.stringify({agents}));
   put({a:{agentId:'a',name:'Synthetic QA',status:'idle'}});
-  const worker=spawn(process.execPath,['server/index.js'],{cwd:path.resolve(__dirname,'..'),env:{...process.env,PIXEL_RUFLO_ROOTS:root,PIXEL_PORT:String(port),PIXEL_CODEX:path.join(root,'codex'),PIXEL_CLAUDE:path.join(root,'claude'),PIXEL_NO_OPEN:'1'},stdio:'ignore'});
+  const worker=spawn(process.execPath,['server/index.js'],{cwd:path.resolve(__dirname,'..'),env:{...process.env,XDG_STATE_HOME:root,PIXEL_RUFLO_ROOTS:root,PIXEL_PORT:String(port),PIXEL_CODEX:path.join(root,'codex'),PIXEL_CLAUDE:path.join(root,'claude'),PIXEL_NO_OPEN:'1'},stdio:'ignore'});
   t.after(()=>{worker.kill();fs.rmSync(root,{recursive:true,force:true});});
   const url='http://127.0.0.1:'+port;let response;
   for(let i=0;i<50;i++){try{response=await fetch(url+'/api/world');break;}catch{await delay(60);}}

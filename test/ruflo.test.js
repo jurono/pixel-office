@@ -6,3 +6,26 @@ test('canonical and hive registry entries merge, all task assignments retained, 
 test('explicit live worker correlation merges only one matching session, does not double count and respects project isolation',t=>{const{root,put}=fixture(t);put('.claude-flow/agents/store.json',{agents:{a:{agentId:'a',status:'busy'}}});const now=Date.now();const s={id:'cx-x',source:'codex',cwd:root,rawSessionId:'x',rufloAgentId:'a',lastActivity:now,act:'shell',tool:'mcp.ruflo.agent_list',activity:[{tool:'mcp.ruflo.agent_list',phase:'called',at:now}],usage:{total:22}};const src=new RufloSource({roots:[root]});let out=src.scan([s,{...s,id:'cx-unrelated',rawSessionId:'unrelated',cwd:os.tmpdir()}]);assert.equal(out.agents[0].observedActive,true);assert.equal(out.agents[0].tool,'mcp.ruflo.agent_list');assert.equal(out.unlinkedSessions.length,1);out=src.scan([s,{...s,id:'cx-duplicate',rawSessionId:'duplicate'}]);assert.equal(out.agents[0].observed,false);assert.equal(out.unlinkedSessions.length,2);out=src.scan([{...s,lastActivity:now-60000}],now);assert.equal(out.agents[0].observedActive,false);});
 test('explicit session link works for separate worktree, malformed source retains last good snapshot as stale',t=>{const{root,put}=fixture(t);const agentFile=put('.claude-flow/agents/store.json',{agents:{a:{agentId:'a',status:'busy'}}});const links=put('links.json',{links:[{projectRoot:root,agentId:'a',sessionId:'worker'}]});const s={id:'cx-worker',rawSessionId:'worker',source:'codex',cwd:os.tmpdir(),lastActivity:Date.now(),act:'read',tool:'read'};const src=new RufloSource({roots:[root],linksFile:links});assert.equal(src.scan([s]).agents[0].observed,true);fs.writeFileSync(agentFile,'{broken');const out=src.scan([s]);assert.equal(out.agents.length,1);assert.equal(out.agents[0].stale,true);assert.equal(out.sources[0].stale,true);});
 test('native transcript function calls, lifecycle-only children and tool metadata without payloads',t=>{const{root}=fixture(t);const file=path.join(root,'rollout-root.jsonl'), at=timestamp();const rec=(type,payload)=>({type,payload,timestamp:at});const events=[rec('session_meta',{id:'root',cwd:root}),rec('event_msg',{type:'user_message',message:'do work [RUFLO_AGENT_ID=a]'}),rec('response_item',{type:'function_call',name:'agent_list',namespace:'mcp__ruflo',call_id:'1',arguments:'secret args'}),rec('response_item',{type:'function_call',namespace:'collaboration',name:'spawn_agent',call_id:'spawn',arguments:JSON.stringify({task_name:'qa',message:'[RUFLO_AGENT_ID=h]'})}),rec('event_msg',{type:'sub_agent_activity',agent_thread_id:'child',agent_path:'/qa',kind:'started',event_id:'spawn'})];fs.writeFileSync(file,events.map(x=>JSON.stringify(x)).join('\n')+'\n');let s=codex.update(file);assert.equal(s.rufloAgentId,'a');assert.equal(s.activity.length,2);assert.doesNotMatch(JSON.stringify(s),/secret args|do work/);const children=codex.expandChildren([s]);assert.equal(children.length,2);assert.equal(children[1].rufloAgentId,'h');assert.equal(children[1].lifecycleOnly,true);assert.equal(children[1].act,'idle');fs.appendFileSync(file,JSON.stringify(rec('response_item',{type:'function_call_output',call_id:'1',output:'secret output'}))+'\n');s=codex.update(file);assert.equal(s.activity.at(-1).phase,'returned');assert.doesNotMatch(JSON.stringify(s),/secret output/);const childFile=path.join(root,'rollout-child.jsonl');fs.writeFileSync(childFile,[rec('session_meta',{id:'child',cwd:root,source:{subagent:{thread_spawn:{parent_thread_id:'root',agent_nickname:'qa'}}}}),rec('event_msg',{type:'task_started'}),rec('response_item',{type:'function_call',name:'exec_command',call_id:'real'})].map(x=>JSON.stringify(x)).join('\n')+'\n');const merged=codex.expandChildren([s,codex.update(childFile)]);assert.equal(merged.length,2);assert.equal(merged[1].rufloAgentId,'h');assert.equal(merged[1].tool,'exec_command');assert.equal(merged[1].nativeSub,true);});
+
+test('state discovery tracks concurrent swarms, deduplicates roots and isolates reused IDs', t => {
+  const {root,put}=fixture(t);
+  const source=new RufloSource({cwd:root,stateHome:root});
+  assert.equal(source.scan().swarms.length,0);
+  for (const name of ['one','two']) {
+    put(name+'/.claude-flow/agents/store.json',{agents:{a:{name}}});
+    put(name+'/.claude-flow/swarm/swarm-state.json',{swarms:{same:{agents:['a']},other:{agents:[]}}});
+    put(name+'/.claude-flow/tasks/store.json',{tasks:{t:{assignedTo:['a'],swarmId:'same'}}});
+  }
+  put('unrelated/deep/.claude-flow/agents/store.json',{agents:{b:{}}});
+  const snap=source.scan([{cwd:path.join(root,'one')}]);
+  assert.equal(snap.swarms.length,4);
+  assert.equal(new Set(snap.agents.map(a=>a.id)).size,2);
+  assert.equal(snap.tasks.length,2);
+  for(const a of snap.agents) {
+    assert.equal(a.tasks.length,1);
+    assert.equal(a.tasks[0].project,a.name);
+    assert.equal(a.projectKey,a.tasks[0].projectId+':same');
+  }
+  fs.rmSync(path.join(root,'one'),{recursive:true});
+  assert.deepEqual(source.scan().agents.map(a=>a.name),['two']);
+});
