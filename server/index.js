@@ -22,6 +22,7 @@ const PUBLIC = path.join(__dirname, '..', 'public');
 const SEND_WINDOW_MS = (parseInt(process.env.PIXEL_WINDOW_HOURS || '12', 10)) * 3600 * 1000;
 const HOME = os.homedir();
 const ruflo = new RufloSource({
+  previews: process.env.PIXEL_RUFLO_SHOW_MESSAGES === '1',
   stateHome: path.isAbsolute(process.env.XDG_STATE_HOME || '') ? process.env.XDG_STATE_HOME : path.join(HOME, '.local', 'state'),
   roots: (process.env.PIXEL_RUFLO_ROOTS || '').split(path.delimiter).filter(Boolean), linksFile: process.env.PIXEL_RUFLO_LINKS, showDescriptions: process.env.PIXEL_RUFLO_SHOW_TASKS === '1' });
 
@@ -65,7 +66,7 @@ function snapshot() {
   for (const s of sessions.values()) if (now - s.lastActivity <= SEND_WINDOW_MS) list.push(s);
   list.sort((a, b) => b.lastActivity - a.lastActivity);
   const live = ruflo.scan(codex.expandChildren(list), now);
-  return { now, sessions: [...live.agents, ...live.unlinkedSessions], ruflo: { agents: live.agents.length, tasks: live.tasks, swarms: live.swarms, sources: live.sources } };
+  return { now, sessions: [...live.agents, ...live.unlinkedSessions], ruflo: { events: live.events, agents: live.agents.length, tasks: live.tasks, swarms: live.swarms, sources: live.sources } };
 }
 
 // ---- SSE broadcast -----------------------------------------------------

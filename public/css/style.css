@@ -84,3 +84,11 @@ body:has(#swarm-panel) .empty { right: 350px; }
 
 .swarm-entry { padding:5px 0; border-bottom:1px solid #35414e; }
 .swarm-entry b { color:#e4edf5; }
+.traffic { flex:none; }
+.traffic summary { font-weight:700; }
+.traffic label { display:block; margin:6px 0; color:#b3c5d5; }
+#traffic-list { max-height:22vh; overflow:auto; overflow-wrap:anywhere; line-height:1.45; }
+#traffic-list article { padding:5px 9px; border-left:2px solid #546a80; margin-bottom:5px; background:#141c25; color:#bccad7; }
+#traffic-list b { color:#ecf4ff; }
+#traffic-list .message { border-color:#6adec0; }
+#traffic-list .message b { color:#6adec0; }

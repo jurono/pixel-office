@@ -5,6 +5,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { traffic } = require('./traffic');
 const FILES = {
   agents: '.claude-flow/agents/store.json', hive: '.claude-flow/agents.json',
   tasks: '.claude-flow/tasks/store.json', swarms: '.claude-flow/swarm/swarm-state.json',
@@ -73,7 +74,7 @@ function rootCandidates(configured, sessions, cwd, stateHome) {
   return [...roots];
 }
 class RufloSource {
-  constructor(options={}) { this.stateHome=options.stateHome; this.configured=options.roots || []; this.showDescriptions=!!options.showDescriptions; this.linksFile=options.linksFile; this.cwd=options.cwd || process.cwd(); this.cache=new Map(); }
+  constructor(options={}) { this.previews=!!options.previews; this.stateHome=options.stateHome; this.configured=options.roots || []; this.showDescriptions=!!options.showDescriptions; this.linksFile=options.linksFile; this.cwd=options.cwd || process.cwd(); this.cache=new Map(); }
   read(root, rel, field) {
     const filename=path.join(root,rel); let mtime=0;
     try {
@@ -95,7 +96,7 @@ class RufloSource {
   }
   scan(sessions=[],now=Date.now()) {
     const roots=rootCandidates(this.configured,sessions,this.cwd,this.stateHome); const links=this.getLinks();
-    const agents=[], tasks=[], swarms=[], sources=[], consumed=new Set();
+    const events=[], agents=[], tasks=[], swarms=[], sources=[], consumed=new Set();
     for (const root of roots) {
       const reg=this.read(root,FILES.agents,'agents'), hive=this.read(root,FILES.hive,'agents'), t=this.read(root,FILES.tasks,'tasks'), w=this.read(root,FILES.swarms,'swarms');
       const key=rootKey(root), project=path.basename(root), bad=[reg,hive,t,w].some(s=>s.error), found=[reg,hive,t,w].some(s=>s.found);
@@ -103,6 +104,12 @@ class RufloSource {
       const localTasks=t.rows.map(([id,r])=>({...taskRow(id,r,this.showDescriptions),project,projectId:key})); tasks.push(...localTasks);
       const localSwarms=w.rows.map(([id,r])=>({id:str(r.swarmId||id),project,projectId:key,status:str(r.status)||'unknown',topology:str(r.topology),members:array(r.agents),updatedAt:time(r.updatedAt),maxAgents:typeof r.maxAgents==='number'?r.maxAgents:null})); swarms.push(...localSwarms);
       const merged=new Map([...hive.rows,...reg.rows]);
+      const ids = new Set([...merged].map(([id,r]) => str(r.agentId || id)));
+      if (found) {
+        for (const event of traffic(root, localTasks, ids, this.previews)) {
+          events.push({ ...event, project, projectId:key });
+        }
+      }
       for(const [id,r] of merged) {
         const agentId=str(r.agentId||id), status=agentStatus(r.status);
         const assigned=localTasks.filter(x=>x.assignedTo.includes(agentId)||x.id===r.currentTask);
@@ -124,7 +131,7 @@ class RufloSource {
           lastActivity:linked?.lastActivity||Math.max(time(r.updatedAt),time(latest?.at),time(r.createdAt)), startedAt:time(r.createdAt), observed:!!linked,observedActive:!!work, sessionId:linked?.id||null, evidence:linked?linked.evidence||'Codex transcript':'Ruflo registry only',usage:linked?.usage||null,activity:linked?.activity||[],currentTask:current?.id||null,tasks:assigned, lastExecution:latest&&typeof latest.success==='boolean'?{at:time(latest.at),success:latest.success,durationMs:typeof latest.durationMs==='number'?latest.durationMs:null}:null,subAgents:[] });
       }
     }
-    return {agents,tasks,swarms,sources,unlinkedSessions:sessions.filter(s=>!consumed.has(s.id))};
+    return {agents,tasks,swarms,sources,events:events.sort((a,b)=>b.at-a.at).slice(0,100),unlinkedSessions:sessions.filter(s=>!consumed.has(s.id))};
   }
 }
 module.exports={RufloSource,rootCandidates,taskRow,agentStatus};

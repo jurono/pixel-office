@@ -6,6 +6,31 @@ export function createSwarmPanel(onSelect) {
   const panel=document.getElementById('swarm-panel'); if(!panel)return {update(){},select(){}};
   const roster=document.getElementById('roster'), details=document.getElementById('agent-details'), search=document.getElementById('agent-search'), finished=document.getElementById('show-terminated');
   let snapshot={sessions:[],ruflo:{tasks:[],sources:[],swarms:[]}}, selected=null, signature='';
+  const messagesOnly = document.getElementById('messages-only');
+  const feed = document.getElementById('traffic-list');
+  let lastFeed = '';
+  function drawTraffic() {
+    const query = search.value.trim().toLowerCase();
+    const rows = (snapshot.ruflo?.events || []).filter(e =>
+      (!messagesOnly.checked || e.to) &&
+      [e.project,e.from,e.to,e.text,e.kind].some(v => v?.toLowerCase().includes(query)));
+    const key = JSON.stringify([messagesOnly.checked,query,rows]);
+    if (key === lastFeed) return;
+    lastFeed = key;
+    const offset = feed.scrollTop, height = feed.scrollHeight;
+    feed.replaceChildren(...rows.map(e => {
+      const row = el('article', e.to ? 'message' : '');
+      const stamp = new Date(e.at);
+      row.title = stamp.toLocaleString();
+      row.append(el('div','agent-sub', time(e.at)+' · '+e.project+' · '+e.kind),
+        el('b','',e.to ? e.from+' → '+e.to : e.from), el('div','',e.text));
+      return row;
+    }));
+    if (!rows.length) feed.append(el('div','agent-sub',query ? 'No matching events' :
+      messagesOnly.checked ? 'No node messages logged yet' : 'Waiting for swarm activity'));
+    feed.scrollTop = offset && !query ? offset + feed.scrollHeight - height : 0;
+  }
+  messagesOnly.addEventListener('change',drawTraffic);
   const taskItem=t=>{const box=el('div','task-item');box.append(el('div','source-details',[t.project,t.swarmId].filter(Boolean).join(' · ')),el('b','',t.title||t.id),el('div','agent-sub',`${t.status} · ${t.priority||'normal'}${t.assignedTo?.length?' · '+t.assignedTo.join(', '):' · unassigned'}`));if(t.progress!==null&&t.progress!==undefined){const bar=el('div','progress');const fill=el('span');fill.style.width=`${Math.max(0,Math.min(100,t.progress))}%`;bar.append(fill);box.append(bar);}return box;};
   function field(label,value){const f=el('div');f.append(el('div','detail-label',label),el('div','detail-value',value??'—'));details.append(f);}
   function drawDetail(){details.replaceChildren();const s=snapshot.sessions.find(x=>x.id===selected);if(!s){details.append(el('div','agent-sub','Select a character or agent to inspect its evidence.'));return;}
@@ -17,7 +42,7 @@ export function createSwarmPanel(onSelect) {
     if(s.tasks?.length){details.append(el('div','detail-label','Assigned tasks'));for(const t of s.tasks)details.append(taskItem(t));}
     if(s.activity?.length){details.append(el('div','detail-label','Observed tool activity'));const timeline=el('div','timeline');for(const a of s.activity.slice(-15).reverse()){timeline.append(el('div','event-item',`${time(a.at)} · ${a.phase} · ${a.tool}${a.durationMs!=null?' · '+a.durationMs+' ms':''}`));}details.append(timeline);}
   }
-  function draw(){const rf=snapshot.ruflo||{agents:0,tasks:[],sources:[],swarms:[]};const sessions=snapshot.sessions||[];const registered=sessions.filter(s=>s.source==='ruflo');const observed=registered.filter(s=>s.observedActive).length;
+  function draw(){drawTraffic();const rf=snapshot.ruflo||{agents:0,tasks:[],sources:[],swarms:[]};const sessions=snapshot.sessions||[];const registered=sessions.filter(s=>s.source==='ruflo');const observed=registered.filter(s=>s.observedActive).length;
     const summary=document.getElementById('swarm-summary');summary.replaceChildren();for(const [v,k] of [[registered.length,'REGISTERED'],[observed,'OBSERVED ACTIVE'],[rf.tasks.length,'TASKS']]){const m=el('div','metric');m.append(el('b','',v),el('span','',k));summary.append(m);}
     const sources=rf.sources||[];const sourceState=document.getElementById('source-state');const healthy=sources.some(x=>x.available)&&!sources.some(x=>x.stale);sourceState.textContent=healthy?'Registry connected':sources.some(x=>x.stale)?'Registry stale':'No Ruflo store';sourceState.className='source-state'+(healthy?'':' warn');
     document.getElementById('source-details').textContent=sources.length?sources.map(x=>`${x.project}: ${x.stale?'stale read':x.available?'registry found':'no registry files'}`).join(' · ')+' · Read-only. Registry status is not execution evidence.':'Configure PIXEL_RUFLO_ROOTS to point at the project containing .claude-flow. Local sessions remain visible.';
@@ -34,5 +59,5 @@ export function createSwarmPanel(onSelect) {
   }
   function select(id){selected=id;draw();onSelect?.(id);}
   search.addEventListener('input',draw);finished.addEventListener('change',draw);
-  return {select,update(snap){snapshot=snap;const next=JSON.stringify({sessions:snap.sessions,agents:snap.ruflo?.agents,tasks:snap.ruflo?.tasks,swarms:snap.ruflo?.swarms,sources:snap.ruflo?.sources?.map(({lastRead,...rest})=>rest)});if(next!==signature){signature=next;draw();}}};
+  return {select,update(snap){snapshot=snap;drawTraffic();const next=JSON.stringify({sessions:snap.sessions,agents:snap.ruflo?.agents,tasks:snap.ruflo?.tasks,swarms:snap.ruflo?.swarms,sources:snap.ruflo?.sources?.map(({lastRead,...rest})=>rest)});if(next!==signature){signature=next;draw();}}};
 }

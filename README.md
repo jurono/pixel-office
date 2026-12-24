@@ -145,3 +145,27 @@ The standalone web server is the supported target of this integration; the
 VS Code extension host has not been upgraded to read Ruflo registries yet.
 
 Run synthetic fixture and HTTP integration tests with `npm test`.
+
+### Swarm stream
+
+The sidebar shows the latest 100 events across discovered projects, newest first.
+Search by node or project, or select **Messages only**. Task timestamps come
+from the current registry snapshot, so assignments reflect the current owner.
+For local workers using matching `role.id` (task ID) and `role.result` files,
+a result event means a file was written. It does not confirm delivery.
+
+For directed messages, have the sender log a copy after sending, from the
+directory containing the swarm's `.claude-flow` folder. For example, with
+two registered agent IDs and an absolute path to this checkout in PIXEL_HOME,
+
+```sh
+printf '%s' 'Ready for review' | node "$PIXEL_HOME/scripts/log-message.js" builder reviewer
+```
+
+This appends a newline-delimited JSON record (`at` ISO timestamp, `from`,
+`to`, `message`) to `pixel-messages.jsonl`. It does not send messages or
+intercept private Ruflo traffic. The dashboard reads the last 128 KiB.
+Keep this plaintext log out of version control and exclude secrets.
+The server hides message and result bodies by default. Launch with
+`PIXEL_RUFLO_SHOW_MESSAGES=1 npm start` to expose up to 500 characters
+of each to local dashboard and API clients across all discovered projects.

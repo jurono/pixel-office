@@ -5,7 +5,7 @@ const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
 const net=require('node:net');
-const {spawn}=require('node:child_process');
+const {spawn,execFileSync}=require('node:child_process');
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 test('HTTP server streams fresh registry updates and rejects foreign origins and writes',async t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'pixel-http-'));
@@ -24,7 +24,25 @@ test('HTTP server streams fresh registry updates and rejects foreign origins and
   const stream=await fetch(url+'/events',{signal:abort.signal});const reader=stream.body.getReader();
   const first=new TextDecoder().decode((await reader.read()).value);assert.match(first,/Synthetic QA/);
   put({a:{agentId:'a',name:'Synthetic QA',status:'busy'},b:{agentId:'b',name:'Synthetic Backend',status:'idle'}});
+  execFileSync(process.execPath,[path.resolve('scripts/log-message.js'),'a','b'],{cwd:root,input:'private note'});
   const timeout=setTimeout(()=>abort.abort(),6000);t.after(()=>clearTimeout(timeout));
-  let seen='';while(!seen.includes('Synthetic Backend')){const item=await reader.read();if(item.done)break;seen+=new TextDecoder().decode(item.value);}
+  let seen='';while(!seen.includes('Synthetic Backend') || !seen.includes('Content hidden')){const item=await reader.read();if(item.done)break;seen+=new TextDecoder().decode(item.value);}
+  assert.match(seen,/"from":"a","to":"b"/);assert.doesNotMatch(seen,/private note/);
   assert.match(seen,/Synthetic Backend/);assert.match(seen,/busy \(registry\)/);await reader.cancel();clearTimeout(timeout);
+});
+
+test('stream scopes messages to known nodes and results to matching task IDs', t => {
+  const {traffic} = require('../server/traffic');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'pixel-feed-'));
+  t.after(() => fs.rmSync(root,{recursive:true,force:true}));
+  const write = (file,data) => fs.writeFileSync(path.join(root,file),data);
+  const event = to => JSON.stringify({at:new Date().toISOString(),from:'a',to,message:'hello'});
+  write('pixel-messages.jsonl', ['bad',event('other'),event('b'),event('b')].join('\n'));
+  write('worker.id','t1\n');
+  write('worker.result','done');
+  const read = previews => traffic(root,[{id:'t1',assignedTo:['a']}],new Set(['a','b']),previews);
+  assert.deepEqual(read(true).map(e=>e.text).sort(),['done','hello']);
+  assert.deepEqual(read(false).map(e=>e.text).sort(),['Content hidden','t1']);
+  write('worker.id','other');
+  assert.equal(read(true).length,1);
 });

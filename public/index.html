@@ -22,6 +22,11 @@
   <aside id="swarm-panel" aria-label="Swarm monitor">
     <div class="panel-heading"><div><div class="eyebrow">LIVE OPERATIONS</div><h1>Swarm roster</h1></div><span id="source-state" class="source-state">Connecting</span></div>
     <div id="swarm-summary" class="swarm-summary"></div>
+    <details class="task-section traffic" open>
+      <summary>Swarm stream</summary>
+      <label><input id="messages-only" type="checkbox"> Messages only</label>
+      <div id="traffic-list" aria-label="Recent swarm events"></div>
+    </details>
     <div id="swarm-list" class="source-details"></div>
     <div class="panel-controls"><input id="agent-search" type="search" placeholder="Find agent or task" aria-label="Find agent or task"><label><input id="show-terminated" type="checkbox" checked> Finished</label></div>
     <div id="roster" class="roster"></div>
