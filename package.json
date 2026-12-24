@@ -2,9 +2,12 @@
   "name": "pixel-office",
   "version": "1.0.0",
   "private": true,
-  "description": "Gather-style pixel office that visualizes live Claude Code agents from ~/.claude/projects transcripts. Zero dependencies.",
+  "description": "Pixel Office with read-only Ruflo registry, tasks and Codex execution observability.",
   "scripts": {
-    "start": "node server/index.js"
+    "start": "node server/index.js",
+    "test": "node --test test/*.test.js"
   },
-  "engines": { "node": ">=18" }
+  "engines": {
+    "node": ">=18"
+  }
 }

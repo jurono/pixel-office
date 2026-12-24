@@ -16,6 +16,7 @@ function normKey(cwd) { return cwd ? cwd.toLowerCase().replace(/[\\/]+/g, '/').r
 
 function cat(name) {
   const n = (name || '').toLowerCase();
+  if (/spawn_agent|send_input|wait_agent|task_assign|agent_spawn/.test(n)) return 'delegate';
   if (/apply_patch|edit|write|patch|str_replace|create/.test(n)) return 'code';
   if (/exec|shell|bash|command|\brun\b|powershell/.test(n)) return 'shell';
   if (/read|cat|view|grep|glob|search_file/.test(n)) return 'read';
@@ -40,7 +41,7 @@ function freshCounters(s) {
   s.cwd = ''; s.model = ''; s.metaId = '';
   s.firstTs = 0; s.lastTs = 0; s.userTurns = 0; s.msgCount = 0; s.sawAgent = false;
   s.inTok = 0; s.outTok = 0; s.cachedTok = 0; s.totalTok = 0; s.ctx = 0; s.ctxLimit = 0;
-  s.pending = new Map(); s.lastMain = null;
+  s.pending = new Map(); s.lastMain = null; s.activity = []; s.rufloAgentId = ''; s.parentId = ''; s.nickname = ''; s.nativeSub = false; s.children=new Map(); s.spawnHints=new Map();
 }
 function newState(file) { const s = { file, offset: 0, buf: '', sessionId: basename(file).replace(/\.jsonl$/i, '') }; freshCounters(s); return s; }
 
@@ -50,10 +51,11 @@ function processLine(s, line) {
   if (t) { s.lastTs = Math.max(s.lastTs, t); if (!s.firstTs) s.firstTs = t; }
   const p = o.payload || {}, pt = p.type;
 
-  if (o.type === 'session_meta') { if (p.id) s.metaId = p.id; if (p.cwd) s.cwd = p.cwd; }
+  if (o.type === 'session_meta') { if (p.id) s.metaId = p.id; if (p.cwd) s.cwd = p.cwd; const sub=p.source?.subagent?.thread_spawn; s.nativeSub=!!sub || p.thread_source==='subagent'; if(sub){s.parentId=sub.parent_thread_id||'';s.nickname=String(sub.agent_nickname||sub.agent_path||'').slice(0,70);} }
   else if (o.type === 'turn_context') { if (p.cwd) s.cwd = p.cwd; if (p.model) s.model = p.model; }
   else if (o.type === 'event_msg') {
-    if (pt === 'task_started') { if (p.model_context_window) s.ctxLimit = p.model_context_window; }
+    if(pt==='sub_agent_activity' && typeof p.agent_thread_id==='string') { const old=s.children.get(p.agent_thread_id)||{};const kind=String(p.kind||'').slice(0,40);const hint=s.spawnHints.get(p.event_id)||{};s.children.set(p.agent_thread_id,{id:p.agent_thread_id,name:String(p.agent_path||old.name||hint.name||'worker').split('/').pop().slice(0,70),kind,lastActivity:t,rufloAgentId:hint.rufloAgentId||old.rufloAgentId||''}); }
+    if (pt === 'task_started') { if (p.model_context_window) s.ctxLimit = p.model_context_window; s.lastMain={kind:'assistant',endTurn:false,ts:t}; if(s.nativeSub)s.sawAgent=true; }
     else if (pt === 'token_count') {
       const info = p.info || p;
       if (info.model_context_window) s.ctxLimit = info.model_context_window;
@@ -61,14 +63,16 @@ function processLine(s, line) {
       if (tu) { s.inTok = tu.input_tokens || 0; s.cachedTok = tu.cached_input_tokens || 0; s.outTok = tu.output_tokens || 0; s.totalTok = tu.total_tokens || (s.inTok + s.outTok); }
       if (lu) s.ctx = lu.input_tokens || 0;
     }
-    else if (pt === 'user_message') { s.userTurns++; s.msgCount++; s.lastMain = { kind: 'user', hasPrompt: true, endTurn: false, ts: t }; }
+    else if (pt === 'user_message') { if (!s.rufloAgentId && typeof p.message==='string') { const m=/\[RUFLO_AGENT_ID=([a-zA-Z0-9._:@/-]{1,180})\]/.exec(p.message); if(m)s.rufloAgentId=m[1]; } s.userTurns++; s.msgCount++; s.lastMain = { kind: 'user', hasPrompt: true, endTurn: false, ts: t }; }
     else if (pt === 'agent_message') { s.msgCount++; s.sawAgent = true; s.lastMain = { kind: 'assistant', endTurn: false, ts: t }; }
-    else if (pt === 'task_complete') { s.lastMain = { kind: 'assistant', endTurn: true, ts: t }; }
+    else if (pt === 'task_complete' || pt === 'turn_aborted') { s.pending.clear(); s.lastMain = { kind: 'assistant', endTurn: true, ts: t }; }
   } else if (o.type === 'response_item') {
-    if (pt === 'custom_tool_call') { const id = p.call_id || p.id; if (id) s.pending.set(id, { name: p.name, input: p.input, ts: t }); s.msgCount++; s.sawAgent = true; }
-    else if (pt === 'custom_tool_call_output') { const id = p.call_id || p.id; if (id) s.pending.delete(id); }
+    if (pt === 'custom_tool_call' || pt === 'function_call') { const id=p.call_id||p.id; const name=[p.namespace,p.name].filter(Boolean).join('.') || 'tool'; if(p.name==='spawn_agent' && id){try{const a=typeof p.arguments==='string'?JSON.parse(p.arguments):p.arguments||{};const marker=typeof a.message==='string'?/\[RUFLO_AGENT_ID=([a-zA-Z0-9._:@/-]{1,180})\]/.exec(a.message):null;s.spawnHints.set(id,{name:String(a.task_name||'').slice(0,70),rufloAgentId:marker?.[1]||''});if(s.spawnHints.size>1000)s.spawnHints.delete(s.spawnHints.keys().next().value);}catch{}} const safeName=String(name).replace(/[^a-zA-Z0-9_.:-]/g,'_').slice(0,140); if(id){s.pending.set(id,{name:safeName,ts:t}); s.activity.push({tool:safeName,phase:'called',at:t});} s.msgCount++;s.sawAgent=true; }
+    else if (pt === 'custom_tool_call_output' || pt === 'function_call_output') {const id=p.call_id||p.id; const pending=s.pending.get(id); if(pending){s.activity.push({tool:pending.name,phase:'returned',at:t,durationMs:Math.max(0,t-pending.ts)});s.pending.delete(id);} }
+    else if (pt === 'message' && p.role==='assistant') {s.sawAgent=true;s.lastMain={kind:'assistant',endTurn:false,ts:t};}
     else if (pt === 'reasoning' && !s.pending.size) s.lastMain = { kind: 'assistant', endTurn: false, think: true, ts: t };
   }
+  if(s.activity.length>30)s.activity.splice(0,s.activity.length-30);
 }
 
 function ingest(s) {
@@ -91,7 +95,7 @@ function summarize(s) {
 
   const mp = [...s.pending.values()].sort((a, b) => b.ts - a.ts);
   let c, tool, label;
-  if (mp.length) { tool = mp[0].name; c = cat(tool); label = labelFor(c, tool, mp[0].input); }
+  if (mp.length) { tool = mp[0].name; c = cat(tool); label = tool; }
   else if (s.lastMain && s.lastMain.endTurn) { c = 'idle'; label = 'idle'; }
   else if (s.lastMain && s.lastMain.hasPrompt) { c = 'think'; label = 'got a new task…'; }
   else { c = 'think'; label = 'thinking…'; }
@@ -99,7 +103,8 @@ function summarize(s) {
   const ctxLimit = s.ctxLimit || 400000;
   const total = s.totalTok || (s.inTok + s.outTok);
   return {
-    id: 'cx-' + (s.metaId || s.sessionId), source: 'codex',
+    id: 'cx-' + (s.metaId || s.sessionId), rawSessionId: s.metaId || s.sessionId, source: 'codex',
+    name: s.nickname || undefined, nativeSub: s.nativeSub, parentSessionId: s.parentId, rufloAgentId: s.rufloAgentId, activity: s.activity.slice(), childEvents:[...s.children.values()], evidence: 'Codex transcript',
     project: basename(s.cwd) || 'codex', projectKey: normKey(s.cwd) || ('cx:' + s.sessionId),
     cwd: s.cwd, branch: '', model: s.model || 'gpt', version: '',
     act: c, tool: tool || null, label, lastActivity: s.lastTs, startedAt: s.firstTs,
@@ -119,4 +124,16 @@ function update(file) {
   return summarize(s);
 }
 
-module.exports = { update };
+function expandChildren(sessions) {
+  const byId=new Map(sessions.filter(s=>s.source==='codex').map(s=>[s.rawSessionId,s]));
+  const output=sessions.map(s=>({...s,childEvents:undefined}));
+  for(const parent of sessions) for(const child of parent.childEvents||[]) {
+    const existing=byId.get(child.id);
+    if(existing) {const copy=output.find(s=>s.id===existing.id);if(copy&&!copy.rufloAgentId)copy.rufloAgentId=child.rufloAgentId;continue;}
+    if(byId.has(child.id))continue;
+    const inactive=/complete|finish|done|closed|error|fail|abort|interrupt|cancel|stop|terminat/i.test(child.kind);
+    const row={id:'cx-'+child.id,rawSessionId:child.id,source:'codex',name:child.name,project:parent.project,projectKey:parent.projectKey,cwd:parent.cwd,nativeSub:true,parentSessionId:parent.rawSessionId,rufloAgentId:child.rufloAgentId,act:'idle',label:'Lifecycle: '+(child.kind||'unknown')+' (no worker transcript)',evidence:'Codex lifecycle only',lifecycleOnly:true,lastActivity:child.lastActivity,startedAt:child.lastActivity,lifecycleStatus:inactive?'ended':'reported active',usage:null,activity:[],subAgents:[]};output.push(row);byId.set(child.id,row);
+  }
+  return output;
+}
+module.exports = { update, expandChildren };

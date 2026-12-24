@@ -51,6 +51,7 @@ export class Character {
     this.tool = s.tool || null;
     this.label = s.label || '';
     this.lastActivity = s.lastActivity || this.lastActivity;
+    this.pinned=!!s.pinned; this.observedActive=!!s.observedActive;
     if (s.project) this.project = s.project;
     if (s.branch !== undefined) this.branch = s.branch;
     if (s.model) this.model = s.model;
@@ -63,8 +64,8 @@ export class Character {
 
   update(dt, now, world) {
     const since = now - this.lastActivity;
-    this.active = since < TUNE.activeMs;
-    this.present = since < TUNE.presentMs;
+    this.active = this.source==='ruflo' ? this.observedActive && since < TUNE.activeMs : since < TUNE.activeMs;
+    this.present = this.pinned || since < TUNE.presentMs;
     this.busy = this.active && this.act !== 'idle' && this.act !== 'ask';
 
     this._decide(now, since, world);
@@ -102,6 +103,7 @@ export class Character {
       this.target = world.seat(this.id) || world.door;
       return;
     }
+    if(this.source==='ruflo' && !this.active){this.behavior='deskidle';world.releaseClaim(this.id);this.target=world.seat(this.id)||world.door;return;}
     // idle: linger at desk for a grace period, then take breaks
     if (since < TUNE.activeMs + BEHAVIOR.idleGraceMs) {
       this.behavior = 'deskidle'; world.releaseClaim(this.id);
@@ -137,7 +139,7 @@ export class Character {
     if (this.moving) { this.pose = 'walk'; this.emote = null; this.sitting = false; return; }
     switch (this.behavior) {
       case 'desk': this.pose = 'desk'; this.sitting = true; this.dir = 'up'; this.emote = this._workEmote(now); break;
-      case 'deskidle': this.pose = 'desk'; this.sitting = true; this.dir = 'up'; this.emote = 'zzz'; break;
+      case 'deskidle': this.pose = 'desk'; this.sitting = true; this.dir = 'up'; this.emote = this.source==='ruflo' ? null : 'zzz'; break;
       case 'meeting': this.pose = 'meetsit'; this.sitting = false; this.dir = this.seatDir || 'down'; this.emote = this.chatWith ? 'dots' : null; break;
       case 'alert': this.pose = 'wave'; this.sitting = false; this.dir = 'down'; this.emote = '!'; break;
       case 'break': {
