@@ -8,6 +8,7 @@ Thumbs.db
 extension/media/
 extension/parser.js
 extension/codex.js
+extension/coco.js
 
 # build artifact (attached to GitHub Releases instead)
 extension/*.vsix

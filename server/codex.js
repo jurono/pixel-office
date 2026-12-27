@@ -9,6 +9,7 @@
  */
 
 const fs = require('fs');
+const coco = require('./coco');
 
 function basename(p) { return !p ? '' : p.replace(/[\\/]+$/, '').split(/[\\/]/).pop(); }
 function firstWords(s, n) { return !s ? '' : String(s).replace(/\s+/g, ' ').trim().split(' ').slice(0, n).join(' '); }
@@ -38,6 +39,7 @@ function labelFor(c, name, input) {
 
 const states = new Map();
 function freshCounters(s) {
+  s.coco = null; s.inherited = false;
   s.cwd = ''; s.model = ''; s.metaId = '';
   s.firstTs = 0; s.lastTs = 0; s.userTurns = 0; s.msgCount = 0; s.sawAgent = false;
   s.inTok = 0; s.outTok = 0; s.cachedTok = 0; s.totalTok = 0; s.ctx = 0; s.ctxLimit = 0;
@@ -51,8 +53,32 @@ function processLine(s, line) {
   if (t) { s.lastTs = Math.max(s.lastTs, t); if (!s.firstTs) s.firstTs = t; }
   const p = o.payload || {}, pt = p.type;
 
-  if (o.type === 'session_meta') { if (p.id) s.metaId = p.id; if (p.cwd) s.cwd = p.cwd; const sub=p.source?.subagent?.thread_spawn; s.nativeSub=!!sub || p.thread_source==='subagent'; if(sub){s.parentId=sub.parent_thread_id||'';s.nickname=String(sub.agent_nickname||sub.agent_path||'').slice(0,70);} }
-  else if (o.type === 'turn_context') { if (p.cwd) s.cwd = p.cwd; if (p.model) s.model = p.model; }
+  if (o.type === 'session_meta') {
+    // Fork rollouts can replay the parent transcript, including its session_meta.
+    if (s.metaId && p.id && p.id !== s.metaId) {
+      if (s.nativeSub && s.coco) s.inherited = true;
+      return;
+    }
+    if (p.id) s.metaId = p.id;
+    if (p.cwd) s.cwd = p.cwd;
+    const sub = p.source?.subagent?.thread_spawn;
+    s.nativeSub = !!sub || p.thread_source === 'subagent';
+    if (sub) {
+      s.parentId = sub.parent_thread_id || '';
+      s.nickname = String(sub.agent_nickname || sub.agent_path || '').slice(0,70);
+    }
+    if (!s.coco) coco.init(s, p, sub);
+    return;
+  }
+  if (s.inherited) {
+    if (pt === 'turn_aborted' || pt === 'agent_message' && p.recipient ||
+        pt === 'message' && p.role === 'developer' && p.content?.[0]?.text?.startsWith('You are now a newly spawned child agent')) {
+      s.inherited = false;
+      if (pt === 'turn_aborted') return;
+    } else return;
+  }
+  if (o.type === 'response_item' || o.type === 'event_msg') coco.observe(s, p, t);
+  if (o.type === 'turn_context') { if (p.cwd) s.cwd = p.cwd; if (p.model) s.model = p.model; }
   else if (o.type === 'event_msg') {
     if(pt==='sub_agent_activity' && typeof p.agent_thread_id==='string') { const old=s.children.get(p.agent_thread_id)||{};const kind=String(p.kind||'').slice(0,40);const hint=s.spawnHints.get(p.event_id)||{};s.children.set(p.agent_thread_id,{id:p.agent_thread_id,name:String(p.agent_path||old.name||hint.name||'worker').split('/').pop().slice(0,70),kind,lastActivity:t,rufloAgentId:hint.rufloAgentId||old.rufloAgentId||''}); }
     if (pt === 'task_started') { if (p.model_context_window) s.ctxLimit = p.model_context_window; s.lastMain={kind:'assistant',endTurn:false,ts:t}; if(s.nativeSub)s.sawAgent=true; }
@@ -91,7 +117,7 @@ function ingest(s) {
 
 function summarize(s) {
   if (!s.lastTs) return null;
-  if (!s.userTurns && !s.pending.size && !s.sawAgent) return null;
+  if (!s.userTurns && !s.pending.size && !s.sawAgent && !(s.coco && s.lastMain)) return null;
 
   const mp = [...s.pending.values()].sort((a, b) => b.ts - a.ts);
   let c, tool, label;
@@ -104,6 +130,7 @@ function summarize(s) {
   const total = s.totalTok || (s.inTok + s.outTok);
   return {
     id: 'cx-' + (s.metaId || s.sessionId), rawSessionId: s.metaId || s.sessionId, source: 'codex',
+    ...(s.coco ? { coco: { ...s.coco, events: s.coco.events.slice() } } : {}),
     name: s.nickname || undefined, nativeSub: s.nativeSub, parentSessionId: s.parentId, rufloAgentId: s.rufloAgentId, activity: s.activity.slice(), childEvents:[...s.children.values()], evidence: 'Codex transcript',
     project: basename(s.cwd) || 'codex', projectKey: normKey(s.cwd) || ('cx:' + s.sessionId),
     cwd: s.cwd, branch: '', model: s.model || 'gpt', version: '',
@@ -134,6 +161,6 @@ function expandChildren(sessions) {
     const inactive=/complete|finish|done|closed|error|fail|abort|interrupt|cancel|stop|terminat/i.test(child.kind);
     const row={id:'cx-'+child.id,rawSessionId:child.id,source:'codex',name:child.name,project:parent.project,projectKey:parent.projectKey,cwd:parent.cwd,nativeSub:true,parentSessionId:parent.rawSessionId,rufloAgentId:child.rufloAgentId,act:'idle',label:'Lifecycle: '+(child.kind||'unknown')+' (no worker transcript)',evidence:'Codex lifecycle only',lifecycleOnly:true,lastActivity:child.lastActivity,startedAt:child.lastActivity,lifecycleStatus:inactive?'ended':'reported active',usage:null,activity:[],subAgents:[]};output.push(row);byId.set(child.id,row);
   }
-  return output;
+  return coco.decorate(output);
 }
 module.exports = { update, expandChildren };

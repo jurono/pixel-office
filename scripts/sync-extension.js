@@ -23,6 +23,7 @@ copy(path.join(root, 'public', 'css'), path.join(media, 'css'));
 if (fs.existsSync(path.join(root, 'public', 'assets'))) copy(path.join(root, 'public', 'assets'), path.join(media, 'assets'));
 fs.copyFileSync(path.join(root, 'server', 'parser.js'), path.join(ext, 'parser.js'));
 fs.copyFileSync(path.join(root, 'server', 'codex.js'), path.join(ext, 'codex.js'));
+fs.copyFileSync(path.join(root, 'server', 'coco.js'), path.join(ext, 'coco.js'));
 console.log('  server/parser.js  ->  extension/parser.js');
 console.log('  server/codex.js   ->  extension/codex.js');
 console.log('Done.');

@@ -87,6 +87,7 @@ scripts/     sync-extension.js · gen-assets-manifest.js
 | `PIXEL_PORT` | `4317` | HTTP port |
 | `PIXEL_PROJECTS` | `~/.claude/projects` | Claude transcripts dir |
 | `PIXEL_CODEX` | `~/.codex/sessions` | Codex rollouts dir |
+| `PIXEL_COCO` | `~/ai-stuff/coco` | Coco launcher workspace (absolute path) |
 | `PIXEL_WINDOW_HOURS` | `12` | only show sessions active within this window |
 
 Visual/behaviour tuning lives in `public/js/config.js`.
@@ -97,6 +98,18 @@ commands, token counts) — keep that in mind before exposing the port publicly.
 
 ## License
 MIT
+
+## Coco activity (standalone browser)
+
+Start Codex from `~/ai-stuff/coco/start`. The Coco section appears automatically
+when the office finds a recent Codex session in that workspace. Select a role
+to center its character and inspect the timeline. The stream includes recorded
+task assignments, messages and result receipts. Use **Messages only** to hide
+tool activity. Each session keeps its latest 40 entries.
+
+The workflow label comes from an SI command in the prompt. Activity labels
+are estimates based on tool calls. Only actual Codex sessions get desks.
+The Coco feed omits prompt text, command arguments, results and message bodies.
 
 ## Ruflo live swarm monitor (standalone browser)
 

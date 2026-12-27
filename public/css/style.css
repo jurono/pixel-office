@@ -92,3 +92,11 @@ body:has(#swarm-panel) .empty { right: 350px; }
 #traffic-list b { color:#ecf4ff; }
 #traffic-list .message { border-color:#6adec0; }
 #traffic-list .message b { color:#6adec0; }
+#coco-summary { color:#b9a2ff; font-weight:normal; margin-left:6px; }
+#coco-team { display:grid; gap:4px; max-height:24vh; overflow:auto; margin-top:8px; }
+.coco-member { display:grid; grid-template-columns:1fr auto; text-align:left; font:inherit; background:#242637; color:#ebe8ff; padding:6px 9px; border:1px solid #393951; border-left:3px solid #8277a6; border-radius:5px; cursor:pointer; overflow-wrap:anywhere; }
+.coco-member small { grid-column:1/-1; color:#b6b7cd; margin-top:3px; }
+.coco-member span { font-size:11px; color:#b6b7cd; }
+.coco-member.live { border-left-color:#79dab5; }
+.coco-member.live span { color:#79dab5; }
+.coco-member:hover, .coco-member[aria-pressed=true] { border-color:#c3adff; background:#36314f; }

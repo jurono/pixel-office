@@ -61,7 +61,7 @@ function snapshot() {
   const list = [];
   for (const s of sessions.values()) if (now - s.lastActivity <= windowMs) list.push(s);
   list.sort((a, b) => b.lastActivity - a.lastActivity);
-  return { now, sessions: list };
+  return { now, sessions: codex.expandChildren(list) };
 }
 function broadcast() { if (panel) panel.webview.postMessage({ type: 'world', data: snapshot() }); }
 
